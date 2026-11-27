@@ -1,0 +1,85 @@
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      first:
+        description: 'Initial publish (no snapshot is live yet)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: registry-signing
+    outputs:
+      changed: ${{ steps.build.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install the pinned SDK without lifecycle scripts
+        run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)"
+      - name: Discover, verify and sign
+        id: build
+        env:
+          WORKSHOP_SNAPSHOT_KEY: ${{ secrets.WORKSHOP_SNAPSHOT_KEY }}
+          FIRST: ${{ inputs.first && '--first' || '' }}
+        run: |
+          npx --no-install arcadia-content registry build . --out site --key-env WORKSHOP_SNAPSHOT_KEY $FIRST | tee build.log
+          grep -q '^ARCADIA_RESULT={"changed":true' build.log && echo changed=true >> "$GITHUB_OUTPUT" || echo changed=false >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.build.outputs.changed == 'true'
+        with:
+          path: site
+
+  mirror:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: github-pages
+      - name: Push the signed site to the site branch served by jsDelivr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir site && tar -xf artifact.tar -C site && cd site
+          git init -q -b site
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Publish ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" site
+          curl -fsS "https://purge.jsdelivr.net/gh/${REPO}@site/snapshot.json" > /dev/null || true
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

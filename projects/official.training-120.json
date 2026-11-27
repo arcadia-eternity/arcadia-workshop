@@ -1,0 +1,19 @@
+{
+  "id": "official.training-120",
+  "kind": "environment",
+  "npm": "@arcadia-eternity/environment-training-120",
+  "title": "120 资质 · 神魔化与二代",
+  "summary": "官方 120 资质训练环境，含神魔化与二代精灵。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "repository": "arcadia-eternity/arcadia-eternity",
+  "homepage": "https://github.com/arcadia-eternity/arcadia-eternity",
+  "tags": [
+    "official",
+    "training"
+  ],
+  "official": true,
+  "featured": true
+}
