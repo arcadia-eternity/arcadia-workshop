@@ -40,6 +40,7 @@ jobs:
           WORKSHOP_SNAPSHOT_KEY: ${{ secrets.WORKSHOP_SNAPSHOT_KEY }}
           FIRST: ${{ inputs.first && '--first' || '' }}
         run: |
+          set -o pipefail
           npx --no-install arcadia-content registry build . --out site --key-env WORKSHOP_SNAPSHOT_KEY $FIRST | tee build.log
           grep -q '^ARCADIA_RESULT={"changed":true' build.log && echo changed=true >> "$GITHUB_OUTPUT" || echo changed=false >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
