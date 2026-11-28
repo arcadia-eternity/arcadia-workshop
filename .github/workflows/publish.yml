@@ -11,6 +11,10 @@ on:
         description: 'Initial publish (no snapshot is live yet)'
         type: boolean
         default: false
+      bump:
+        description: 'Sign the next snapshot version even if the index is unchanged'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,6 +33,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      # The site branch is the last deployed copy, uncached. CDN copies can lag it by minutes.
+      - uses: actions/checkout@v5
+        if: ${{ !inputs.first }}
+        with:
+          ref: site
+          path: published
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -39,9 +50,15 @@ jobs:
         env:
           WORKSHOP_SNAPSHOT_KEY: ${{ secrets.WORKSHOP_SNAPSHOT_KEY }}
           FIRST: ${{ inputs.first && '--first' || '' }}
+          BUMP: ${{ inputs.bump && '--bump' || '' }}
+          PAGES: https://arcadia-eternity.github.io/arcadia-workshop/
+          MIRROR: https://cdn.jsdelivr.net/gh/arcadia-eternity/arcadia-workshop@site/
         run: |
           set -o pipefail
-          npx --no-install arcadia-content registry build . --out site --key-env WORKSHOP_SNAPSHOT_KEY $FIRST | tee build.log
+          published=""
+          [ -d published ] && published="--published published"
+          npx --no-install arcadia-content registry build . --out site --key-env WORKSHOP_SNAPSHOT_KEY \
+            $published --published "$PAGES" --published "$MIRROR" $FIRST $BUMP | tee build.log
           grep -q '^ARCADIA_RESULT={"changed":true' build.log && echo changed=true >> "$GITHUB_OUTPUT" || echo changed=false >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         if: steps.build.outputs.changed == 'true'
