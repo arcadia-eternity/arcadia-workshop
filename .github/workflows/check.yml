@@ -2,7 +2,7 @@ name: Check
 
 on:
   pull_request:
-    paths: ['projects/**', 'revocations.json', 'root/**', 'sdk-version']
+    paths: ['projects/**', 'revocations.json', 'registry.json', 'sdk-commit', '.github/**']
 
 permissions:
   contents: read
@@ -14,11 +14,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Install the pinned SDK without lifecycle scripts
-        run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)"
+      - uses: ./.github/actions/sdk
       - name: Find changed projects
         id: changed
         env:
@@ -27,10 +23,12 @@ jobs:
           git fetch --depth=1 origin "$BASE"
           ids=$(git diff --name-only --diff-filter=AM "$BASE" HEAD -- 'projects/*.json' | sed -nE 's#^projects/([a-z0-9.-]+)\.json$#--project \1#p' | tr '\n' ' ')
           echo "args=$ids" >> "$GITHUB_OUTPUT"
-      - name: Verify declarations and npm releases
+      - name: Build the index
+        run: node "$ARCADIA_CONTENT" registry build . --out site
+      - name: Check declarations and their latest releases
         env:
           ARGS: ${{ steps.changed.outputs.args }}
-        # Declarations are untrusted input; the check only reads them as data and reads public npm metadata.
+        # Declarations are untrusted input. The check reads them as data and packs releases with scripts disabled.
         run: |
           set -f
-          npx --no-install arcadia-content registry check . $ARGS
+          node "$ARCADIA_CONTENT" registry check . $ARGS

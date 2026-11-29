@@ -1,14 +1,16 @@
 {
   "id": "official.base",
   "kind": "package",
-  "npm": "@arcadia-eternity/data-pack-base",
+  "name": "@arcadia-eternity/data-pack-base",
+  "source": {
+    "type": "npm"
+  },
   "title": "基础内容包",
   "summary": "Arcadia Eternity 官方精灵、技能、印记与效果。",
   "authors": [
     "arcadia-eternity"
   ],
   "license": "MIT",
-  "repository": "arcadia-eternity/arcadia-eternity",
   "homepage": "https://github.com/arcadia-eternity/arcadia-eternity",
   "tags": [
     "official",

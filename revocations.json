@@ -1,6 +1,6 @@
 [
   {
-    "npm": "@yuuinih/arcadia-workshop-demo",
+    "name": "@yuuinih/arcadia-workshop-demo",
     "version": "0.1.1",
     "reason": "测试撤销流程",
     "revokedAt": "2026-11-28T08:48:01.000Z"
