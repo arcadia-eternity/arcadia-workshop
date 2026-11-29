@@ -34,6 +34,8 @@ class GitHubError extends Error {
   }
 }
 
+class InvalidIntake extends Error {}
+
 function githubApi({ server, repository, token }) {
   return async (method, path, body) => {
     const response = await fetch(`${server}/repos/${repository}${path}`, {
@@ -69,9 +71,12 @@ async function getRef(api, branch) {
 async function assertLiveApproval(api, { issue, label, sender }, expectedApplication) {
   const { number, body, updated_at: appliedAt } = issue
   const current = await api('GET', `/issues/${number}`)
+  if (!Object.hasOwn(current, 'body') || !['open', 'closed'].includes(current.state) || !Array.isArray(current.labels)) {
+    throw new Error('GitHub did not return the fields needed to verify the live issue.')
+  }
   if (current.body !== body || current.state !== 'open' ||
       !current.labels.some(item => item.name === approvalLabel && item.id === label.id)) {
-    throw new Error(`The issue was edited, closed, or unlabeled. Review the current body and reapply ${approvalLabel}.`)
+    throw new InvalidIntake(`The issue was edited, closed, or unlabeled. Review the current body and reapply ${approvalLabel}.`)
   }
 
   // The webhook has no issue-event ID. Reject every later or same-second label change
@@ -86,10 +91,13 @@ async function assertLiveApproval(api, { issue, label, sender }, expectedApplica
     if (events.length < 100) break
   }
   const [application] = matching
+  if (!application || !Number.isSafeInteger(application.id) || !Number.isSafeInteger(application.actor?.id)) {
+    throw new Error(`GitHub did not return a usable ${approvalLabel} event. Retry intake or review the issue and reapply the label.`)
+  }
   if (matching.length !== 1 || application.event !== 'labeled' || application.created_at !== appliedAt ||
-      application.actor?.id !== sender.id || !Number.isSafeInteger(application.id) ||
+      application.actor?.id !== sender.id ||
       (expectedApplication !== undefined && application.id !== expectedApplication)) {
-    throw new Error(`Cannot match this run to the latest ${approvalLabel} application. Review the issue and reapply the label in a new second.`)
+    throw new InvalidIntake(`Cannot match this run to the latest ${approvalLabel} application. Review the issue and reapply the label in a new second.`)
   }
   return application.id
 }
@@ -173,14 +181,27 @@ export async function runIntake(api, event, repository) {
   if (!base) throw new Error('Cannot resolve the default branch.')
 
   function assertPullRequest(pull, expectedHead) {
-    if (pull.head.repo?.full_name !== repository || pull.head.ref !== branch || pull.base.ref !== baseBranch) {
-      throw new Error('The existing PR does not use the expected repository and branches.')
+    if (!pull.head?.sha || !Object.hasOwn(pull.head, 'repo') || !pull.head.ref || !pull.base?.ref || !Object.hasOwn(pull, 'body')) {
+      throw new Error('GitHub did not return the fields needed to verify the PR.')
     }
-    if (pull.body !== pullBody) throw new Error(`The PR does not have the expected closing reference and snapshot digest for issue #${number}.`)
-    if (expectedHead && pull.head.sha !== expectedHead) throw new Error('The newly created PR has an unexpected head commit.')
+    if (pull.head.repo?.full_name !== repository || pull.head.ref !== branch || pull.base.ref !== baseBranch) {
+      throw new InvalidIntake('The PR does not use the expected repository and branches.')
+    }
+    if (pull.body !== pullBody) throw new InvalidIntake(`The PR does not have the expected closing reference and snapshot digest for issue #${number}.`)
+    if (expectedHead && pull.head.sha !== expectedHead) throw new InvalidIntake('The newly created PR has an unexpected head commit.')
   }
 
-  async function verifyPriorPull(pull) {
+  function assertPullStatus(pull) {
+    if (pull.state === 'open' || (pull.state === 'closed' && pull.merged === true)) return
+    if (pull.state === 'closed' && pull.merged === false) {
+      throw new Error(`PR #${pull.number} is closed without merging. Review it and reopen it manually if appropriate, or use the manual PR process.`)
+    }
+    throw new Error(`GitHub did not return a usable status for PR #${pull.number}. Retry intake.`)
+  }
+
+  async function verifyPriorPull(priorPull) {
+    const pull = await api('GET', `/pulls/${priorPull.number}`)
+    assertPullStatus(pull)
     assertPullRequest(pull)
     await assertIntakeCommit(api, pull.head.sha, base, message, declaration)
     return pull
@@ -227,13 +248,16 @@ export async function runIntake(api, event, repository) {
     }
     throw new Error(`${error.message}. Check the repository setting “Allow GitHub Actions to create and approve pull requests”, then rerun.`)
   }
+  let currentPull
   try {
     assertPullRequest(pull, head)
     await assertLiveApproval(api, event, application)
-    const currentPull = await api('GET', `/pulls/${pull.number}`)
+    currentPull = await api('GET', `/pulls/${pull.number}`)
     assertPullRequest(currentPull, head)
-    return currentPull
   } catch (error) {
+    if (!(error instanceof InvalidIntake)) {
+      throw new Error(`Could not verify new PR #${pull.number}: ${error.message}. This run left the PR unchanged. Retry intake to verify it.`)
+    }
     try {
       const closed = await api('PATCH', `/pulls/${pull.number}`, { state: 'closed' })
       if (closed.state !== 'closed') throw new Error('GitHub did not confirm closure.')
@@ -242,6 +266,8 @@ export async function runIntake(api, event, repository) {
     }
     throw new Error(`${error.message} Closed new PR #${pull.number}.`)
   }
+  assertPullStatus(currentPull)
+  return currentPull
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -250,7 +276,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const event = JSON.parse(await readFile(GITHUB_EVENT_PATH, 'utf8'))
     const api = githubApi({ server: GITHUB_API_URL, repository: GITHUB_REPOSITORY, token: GH_TOKEN })
     const pull = await runIntake(api, event, GITHUB_REPOSITORY)
-    const result = `Workshop issue #${event.issue.number} has PR ${pull.html_url} (${pull.state}).`
+    const result = `Workshop issue #${event.issue.number} has PR ${pull.html_url} (${pull.merged ? 'merged' : pull.state}).`
     console.log(result)
     if (GITHUB_STEP_SUMMARY) await appendFile(GITHUB_STEP_SUMMARY, `${result}\n`)
   } catch (error) {

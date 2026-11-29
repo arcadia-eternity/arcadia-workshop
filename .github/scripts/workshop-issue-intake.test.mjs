@@ -37,8 +37,12 @@ function fixture() {
   async function api(method, path, data) {
     calls.push({ method, path, data })
     if (path === '/collaborators/maintainer/permission') return { user: sender, permission: 'write', role_name: state.role }
-    if (path.startsWith('/issues/42/events?')) return timeline
+    if (path.startsWith('/issues/42/events?')) {
+      if (pulls.length && state.missingLabelHistory) return []
+      return timeline
+    }
     if (path === '/issues/42') {
+      if (pulls.length && state.verificationFailure === 'issue') throw new TypeError('fetch failed')
       if (calls.filter(call => call.path === path).length === state.editOnIssueRead) {
         issue.body = form({ ...project, title: 'Edited during intake' })
       }
@@ -88,6 +92,7 @@ function fixture() {
         base: { ref: data.base },
         body: data.body,
         state: 'open',
+        merged: false,
         html_url: `https://github.com/${repository}/pull/123`,
       }
       pulls.push(pull)
@@ -95,6 +100,7 @@ function fixture() {
       return pull
     }
     if (path === '/pulls/123' && method === 'GET') {
+      if (state.verificationFailure === 'pull') throw httpError(503)
       if (state.changedPrHead) pulls[0].head.sha = 'unexpected'
       return pulls[0]
     }
@@ -245,6 +251,35 @@ test('closes a newly created PR if its head changes, and reports closure errors'
   assert.equal(blocked.pulls[0].state, 'open')
 })
 
+test('leaves a new PR open when post-creation verification is unavailable and reuses it on retry', async () => {
+  for (const source of ['issue', 'pull', 'missing history']) {
+    const state = fixture()
+    state.verificationFailure = source
+    state.missingLabelHistory = source === 'missing history'
+    await assert.rejects(state.run(), /Could not verify new PR #123:.*This run left the PR unchanged/)
+    assert.equal(state.pulls[0].state, 'open')
+    assert.equal(state.calls.some(call => call.method === 'PATCH'), false)
+
+    state.verificationFailure = undefined
+    state.missingLabelHistory = false
+    assert.equal((await state.run()).state, 'open')
+    assert.equal(state.writes('/pulls').length, 1)
+    assert.equal(state.writes('/git/refs').length, 1)
+  }
+})
+
+test('reports an intentionally closed PR as closed and leaves reopening to a maintainer', async () => {
+  const state = fixture()
+  const pull = await state.run()
+  pull.state = 'closed'
+  state.refs.delete(branch)
+  await assert.rejects(state.run(), /PR #123 is closed without merging.*reopen it manually/)
+  assert.equal(pull.state, 'closed')
+  assert.equal(state.calls.some(call => call.method === 'PATCH'), false)
+  assert.equal(state.writes('/pulls').length, 1)
+  assert.equal(state.writes('/git/refs').length, 1)
+})
+
 test('closes a newly created PR if the label is reapplied while opening it', async () => {
   const state = fixture()
   state.reapplyDuringPrCreation = true
@@ -289,6 +324,7 @@ test('resumes after PR creation is blocked, even if the baseline advances', asyn
   const pull = await state.run()
   assert.equal(state.writes('/git/refs').length, 1)
   pull.state = 'closed'
+  pull.merged = true
   state.refs.delete(branch)
   assert.equal(await state.run(), pull)
   assert.equal(state.writes('/pulls').length, 2)
