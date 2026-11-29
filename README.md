@@ -61,7 +61,7 @@ Maintainers add entries to `revocations.json` for releases that must no longer b
 
 ## Tooling
 
-The workflows build `arcadia-content` from the main repository commit in `sdk-commit`, without dependency lifecycle scripts. `Publish` runs on every push to `main` and deploys `index.json` to Pages and the `site` branch.
+The workflows install the npm version of `@arcadia-eternity/content-sdk` pinned in `sdk-version` with dependency lifecycle scripts disabled. They run the installed `arcadia-content` CLI to build and check the v2 index. `Publish` runs on every push to `main` and deploys `index.json` to Pages and the `site` branch.
 
 ## Third-party registries
 
