@@ -1,0 +1,24 @@
+name: Arcadia content SDK
+description: Build arcadia-content from the main repository commit pinned in sdk-commit, without dependency lifecycle scripts.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 11.21.0
+    - name: Build the pinned SDK
+      shell: bash
+      run: |
+        set -euo pipefail
+        commit="$(cat sdk-commit)"
+        [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sdk-commit must be a full commit SHA"; exit 1; }
+        git init -q "$RUNNER_TEMP/sdk"
+        cd "$RUNNER_TEMP/sdk"
+        git fetch -q --depth=1 https://github.com/arcadia-eternity/arcadia-eternity.git "$commit"
+        git checkout -q FETCH_HEAD
+        pnpm install --frozen-lockfile --ignore-scripts --filter "@arcadia-eternity/content-sdk..."
+        pnpm --filter "@arcadia-eternity/content-sdk..." run build
+        echo "ARCADIA_CONTENT=$RUNNER_TEMP/sdk/packages/content-dev/bin/arcadia-content.mjs" >> "$GITHUB_ENV"

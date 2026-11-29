@@ -1,16 +1,19 @@
 {
   "id": "yuuinih.workshop-demo",
   "kind": "package",
-  "npm": "@yuuinih/arcadia-workshop-demo",
+  "name": "@yuuinih/arcadia-workshop-demo",
+  "source": {
+    "type": "git",
+    "url": "https://github.com/YuuinIH/arcadia-workshop-demo"
+  },
   "title": "工坊投稿测试包",
   "summary": "用于验证创意工坊投稿、自动收录与撤销的测试内容包，不用于正式对战。",
   "authors": [
     "YuuinIH"
   ],
   "license": "MIT",
-  "repository": "YuuinIH/arcadia-workshop-demo",
+  "homepage": "https://github.com/YuuinIH/arcadia-workshop-demo",
   "tags": [
     "测试"
-  ],
-  "homepage": "https://github.com/YuuinIH/arcadia-workshop-demo"
+  ]
 }

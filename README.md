@@ -2,61 +2,67 @@
 
 The official index of Arcadia Eternity content packages and environments.
 
-Site: <https://arcadia-eternity.github.io/arcadia-workshop/>
+Site: <https://arcadia-eternity.github.io/arcadia-workshop/index.json> (mirror: <https://cdn.jsdelivr.net/gh/arcadia-eternity/arcadia-workshop@site/index.json>)
+
+The index lists reviewed project declarations and revocations. It holds no versions or archives. Clients read versions live from each project's source, and npm installs and locks them.
 
 ## Submitting a project
 
-1. Publish your project to npm from GitHub Actions with provenance. Projects created by `arcadia-content init` already include `release-pack.yml`.
-2. Open a pull request that adds `projects/<id>.json`:
+1. Release your project. Projects created by `arcadia-content init` include `release-pack.yml`, which commits the verified archive to the `release` branch and tags it `v<version>`. Publishing to npm is optional.
+2. Generate the declaration in your project directory:
+
+   ```sh
+   npx arcadia-content workshop declare . --id your-name.your-project --tag pets
+   ```
+
+   It uses the Git repository in `package.json` as the source. Add `--npm` for a project distributed through npm.
+
+3. Open a pull request that adds only `projects/<id>.json`:
 
    ```json
    {
      "id": "your-name.your-project",
      "kind": "package",
-     "npm": "@your-scope/your-project",
+     "name": "@your-scope/your-project",
+     "source": { "type": "git", "url": "https://github.com/your-name/your-project" },
      "title": "Your project",
      "summary": "One or two sentences.",
-     "authors": ["your-github-name"],
+     "authors": ["your-name"],
      "license": "MIT",
-     "repository": "your-github-name/your-project",
      "tags": ["pets"]
    }
    ```
 
-   `kind` is `package` or `environment`. The file name must equal `id`.
+   `kind` is `package` or `environment`. `name` is the package name. `source` is `{ "type": "git", "url": "<HTTPS repository>" }` or `{ "type": "npm" }`. The file name must equal `id`.
 
-3. The `Check` workflow verifies your latest npm releases. A maintainer reviews the declaration and merges it.
+4. The `Check` workflow verifies your latest releases. A maintainer reviews the declaration and merges it.
 
-After the first merge, new npm versions are picked up within an hour. You don't need to open another pull request.
+New releases appear in clients as soon as they are tagged or published. You don't need another pull request.
 
 ## Release rules
 
-A version enters the index only when:
+`arcadia-content registry check` applies these rules to the three newest versions:
 
-- npm's registry signature is valid.
-- Its npm provenance was built by GitHub Actions from the declared `repository`, and the Sigstore certificate matches that repository and commit.
-- The archive matches its integrity hash.
-- `package.json` has the same name, version and repository, declares no install scripts, uses only npm version ranges for dependencies, and matches `kind`. Content packages ship prebuilt effects.
+- The release has the declared name, version and kind. Content packages ship prebuilt effects.
+- It declares no install scripts. Git releases also declare no `build`, `prepare` or `prepack` script, because npm would build them on install.
+- Dependencies use npm ranges, `git+https://…#semver:<range>` or a full commit, or HTTPS archives.
 
-Being listed does not grant permission to run effects on official servers or in ranked play.
+Hosts apply the same declaration rules again when they install. Being listed does not grant permission to run effects on official servers or in ranked play.
 
 ## Revocations
 
-Maintainers add entries to `revocations.json` for releases that must no longer be installed. Clients warn when an installed release is revoked.
+Maintainers add entries to `revocations.json` for releases that must no longer be installed. Clients refuse to install them and warn when an installed release is revoked. Prepared environments stay usable.
 
 ```json
-[{ "npm": "@scope/name", "version": "1.2.3", "reason": "…", "revokedAt": "2026-11-27T00:00:00.000Z" }]
+[{ "name": "@scope/name", "version": "1.2.3", "reason": "…", "revokedAt": "2026-11-27T00:00:00.000Z" }]
 ```
 
 `version` may be `*` to revoke every release.
 
-## Keys
+## Tooling
 
-- **Root keys** sign `root/<N>.json`. They are held offline. A new root must be signed by the threshold of both the previous root and itself.
-- **Snapshot key** signs `snapshot.json` in the `Publish` workflow. It is stored in the `registry-signing` environment secret `WORKSHOP_SNAPSHOT_KEY`.
-
-To rotate keys, generate keys with `arcadia-content registry keygen`, write the next root with `arcadia-content registry root`, and sign it with `arcadia-content registry sign` using both old and new root keys.
+The workflows build `arcadia-content` from the main repository commit in `sdk-commit`, without dependency lifecycle scripts. `Publish` runs on every push to `main` and deploys `index.json` to Pages and the `site` branch.
 
 ## Third-party registries
 
-Anyone can run a registry with the same layout and workflows. Clients add it by its root metadata, which acts as the trust anchor.
+Anyone can run a registry with the same layout and workflows. Clients add it by the HTTPS address that serves its `index.json`.

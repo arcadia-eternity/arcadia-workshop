@@ -1,14 +1,16 @@
 {
   "id": "official.default",
   "kind": "environment",
-  "npm": "@arcadia-eternity/environment-default",
+  "name": "@arcadia-eternity/environment-default",
+  "source": {
+    "type": "npm"
+  },
   "title": "默认环境",
   "summary": "官方默认对战环境。",
   "authors": [
     "arcadia-eternity"
   ],
   "license": "MIT",
-  "repository": "arcadia-eternity/arcadia-eternity",
   "homepage": "https://github.com/arcadia-eternity/arcadia-eternity",
   "tags": [
     "official",
