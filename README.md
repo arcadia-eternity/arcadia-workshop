@@ -9,7 +9,7 @@ The index lists reviewed project declarations and revocations. It holds no versi
 ## Submitting a project
 
 1. Release your project. Projects created by `arcadia-content init` include `release-pack.yml`, which commits the verified archive to the `release` branch and tags it `v<version>`. Publishing to npm is optional.
-2. Generate the declaration in your project directory:
+2. Write a declaration using the example below, or generate it in your project directory.
 
    ```sh
    npx arcadia-content workshop declare . --id your-name.your-project --tag pets
@@ -17,7 +17,7 @@ The index lists reviewed project declarations and revocations. It holds no versi
 
    It uses the Git repository in `package.json` as the source. Add `--npm` for a project distributed through npm.
 
-3. Open a pull request that adds only `projects/<id>.json`:
+3. Paste the declaration as plain JSON in the [Workshop submission form](https://github.com/arcadia-eternity/arcadia-workshop/issues/new?template=workshop-submit.yml). You can also open a pull request that adds only `projects/<id>.json`.
 
    ```json
    {
@@ -35,9 +35,20 @@ The index lists reviewed project declarations and revocations. It holds no versi
 
    `kind` is `package` or `environment`. `name` is the package name. `source` is `{ "type": "git", "url": "<HTTPS repository>" }` or `{ "type": "npm" }`. The file name must equal `id`.
 
-4. The `Check` workflow verifies your latest releases. A maintainer reviews the declaration and merges it.
+4. For an issue submission, a maintainer reviews the declaration and requests a linked pull request. The `Check` workflow verifies your latest releases on the pull request. A maintainer reviews and merges it.
 
 New releases appear in clients as soon as they are tagged or published. You don't need another pull request.
+
+### Processing issue submissions
+
+Set up the `workshop:create-pr` label under **Issues → Labels**. The workflow verifies that the person who applied the label has the repository **Maintain** or **Admin** role. Under **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests** if your organization permits it. The workflow uses the repository's `GITHUB_TOKEN` to open the PR. The PR still needs human review.
+
+1. Apply `workshop:create-pr` to the open issue to request a PR. Intake validates and commits the body from that label event, checking the live issue and label history before creating a branch or PR and after opening a new PR. The commit and PR record the workflow-generated digest of the snapshot.
+2. Review the exact diff in the linked PR before merging. Its `Closes #<number>` line closes the issue when the PR merges into the default branch. Keep the generated PR body intact so intake can verify the link and digest on retry. If GitHub shows **Approve workflows to run** in the PR merge box, a user with write access must select it to start `Check`. [GitHub's `GITHUB_TOKEN` workflow behavior](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
+
+GitHub’s label webhook provides the issue’s `updated_at` timestamp at second precision. Intake requires a single matching label application by the same actor at that timestamp and rejects any removal or reapplication at or after it. If an edit, missing history, or same-second label changes block intake, review the current issue and remove and reapply the label in separate seconds. GitHub’s issue and PR APIs are separate calls. To withdraw an intake request after its PR has been verified, remove the label and close the PR. Intake attempts to close a new PR if post-creation validation fails and reports its number if GitHub does not confirm closure.
+
+Intake creates `workshop/issue-<number>` from the default branch and adds exactly one declaration. Release validation runs independently in `Check`. For intake errors, see the workflow run for the issue. You can rerun after fixing a repository setting or a temporary failure. Intake reuses a matching branch and PR, including a closed PR. If a branch already exists for an earlier snapshot, use the manual PR process for the revised declaration. Use the same process to resolve ID or package name collisions.
 
 ## Release rules
 
@@ -62,6 +73,13 @@ Maintainers add entries to `revocations.json` for releases that must no longer b
 ## Tooling
 
 The workflows install the npm version of `@arcadia-eternity/content-sdk` pinned in `sdk-version` with dependency lifecycle scripts disabled. They run the installed `arcadia-content` CLI to build and check the v2 index. `Publish` runs on every push to `main` and deploys `index.json` to Pages and the `site` branch.
+
+Run the issue intake tests with Node.js 24.
+
+```sh
+npm install --no-save --ignore-scripts "@arcadia-eternity/pack-loader@$(cat sdk-version)"
+node --test .github/scripts/workshop-issue-intake.test.mjs
+```
 
 ## Third-party registries
 

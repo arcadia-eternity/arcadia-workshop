@@ -1,0 +1,37 @@
+name: Workshop issue intake
+run-name: 'Workshop issue #${{ github.event.issue.number }} intake'
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  create-pr:
+    if: github.event.label.name == 'workshop:create-pr'
+    concurrency:
+      group: workshop-issue-intake-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install the pinned declaration parser without lifecycle scripts
+        run: npm install --no-save --ignore-scripts "@arcadia-eternity/pack-loader@$(cat sdk-version)"
+      - name: Create or find the pull request for the approved declaration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/workshop-issue-intake.mjs
