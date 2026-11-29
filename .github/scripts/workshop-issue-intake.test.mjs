@@ -39,6 +39,7 @@ function fixture() {
     if (path === '/collaborators/maintainer/permission') return { user: sender, permission: 'write', role_name: state.role }
     if (path.startsWith('/issues/42/events?')) {
       if (pulls.length && state.missingLabelHistory) return []
+      if (pulls.length && state.changedLabelHistoryId) return [{ ...timeline[0], id: 105 }]
       return timeline
     }
     if (path === '/issues/42') {
@@ -167,6 +168,35 @@ test('requires a maintainer and rejects edits before the workflow starts', async
   assert.equal(edited.writes().length, 0)
 })
 
+test('accepts a single application within one second of the issue snapshot', async () => {
+  for (const timestamp of ['2026-11-30T11:59:59Z', '2026-11-30T12:00:01Z']) {
+    const state = fixture()
+    state.timeline[0].created_at = timestamp
+    assert.equal((await state.run()).state, 'open')
+  }
+
+  const late = fixture()
+  late.timeline[0].created_at = '2026-11-30T12:00:02Z'
+  await assert.rejects(late.run(), /latest workshop:create-pr application/)
+  assert.equal(late.writes().length, 0)
+})
+
+test('rejects reapplication by another actor and withdrawal inside the timestamp window', async () => {
+  const state = fixture()
+  const original = state.timeline[0]
+  state.timeline.push(
+    { ...original, id: 101, event: 'unlabeled', created_at: '2026-11-30T12:00:01Z' },
+    { ...original, id: 102, actor: { id: 999 }, created_at: '2026-11-30T12:00:01Z' },
+  )
+  await assert.rejects(state.run(), /latest workshop:create-pr application/)
+  assert.equal(state.writes().length, 0)
+
+  const ambiguous = fixture()
+  ambiguous.timeline.unshift({ ...original, id: 99, event: 'unlabeled', created_at: '2026-11-30T11:59:59Z' })
+  await assert.rejects(ambiguous.run(), /latest workshop:create-pr application/)
+  assert.equal(ambiguous.writes().length, 0)
+})
+
 test('rejects a withdrawn label, a reapplication by the same actor, and ambiguous same-second events', async () => {
   const removed = fixture()
   const original = removed.timeline[0]
@@ -176,7 +206,7 @@ test('rejects a withdrawn label, a reapplication by the same actor, and ambiguou
   assert.equal(removed.writes().length, 0)
 
   const reapplied = fixture()
-  const newApplication = { ...original, id: 102, created_at: '2026-11-30T12:00:02Z' }
+  const newApplication = { ...original, id: 102, created_at: '2026-11-30T12:00:04Z' }
   reapplied.timeline.push(withdrawal, newApplication)
   await assert.rejects(reapplied.run(), /latest workshop:create-pr application/)
   assert.equal(reapplied.writes().length, 0)
@@ -283,6 +313,13 @@ test('reports an intentionally closed PR as closed and leaves reopening to a mai
 test('closes a newly created PR if the label is reapplied while opening it', async () => {
   const state = fixture()
   state.reapplyDuringPrCreation = true
+  await assert.rejects(state.run(), /latest workshop:create-pr application.*Closed new PR #123/)
+  assert.equal(state.pulls[0].state, 'closed')
+})
+
+test('closes a newly created PR if the matching timeline event ID changes during intake', async () => {
+  const state = fixture()
+  state.changedLabelHistoryId = true
   await assert.rejects(state.run(), /latest workshop:create-pr application.*Closed new PR #123/)
   assert.equal(state.pulls[0].state, 'closed')
 })

@@ -69,7 +69,7 @@ async function getRef(api, branch) {
 }
 
 async function assertLiveApproval(api, { issue, label, sender }, expectedApplication) {
-  const { number, body, updated_at: appliedAt } = issue
+  const { number, body, updated_at: snapshotTime } = issue
   const current = await api('GET', `/issues/${number}`)
   if (!Object.hasOwn(current, 'body') || !['open', 'closed'].includes(current.state) || !Array.isArray(current.labels)) {
     throw new Error('GitHub did not return the fields needed to verify the live issue.')
@@ -79,25 +79,33 @@ async function assertLiveApproval(api, { issue, label, sender }, expectedApplica
     throw new InvalidIntake(`The issue was edited, closed, or unlabeled. Review the current body and reapply ${approvalLabel}.`)
   }
 
-  // The webhook has no issue-event ID. Reject every later or same-second label change
-  // unless it is the sole application matching the webhook timestamp and sender.
-  const matching = []
+  // GitHub can record the timeline event a second before or after the issue snapshot.
+  // Include all later transitions so a withdrawal or reapplication cannot replace the candidate.
+  const snapshot = Date.parse(snapshotTime)
+  const earliest = snapshot - 1_000
+  const latest = snapshot + 1_000
+  const transitions = []
   for (let page = 1; ; page++) {
     const events = await api('GET', `/issues/${number}/events?per_page=100&page=${page}`)
-    matching.push(...events.filter(event =>
-      (event.event === 'labeled' || event.event === 'unlabeled') && event.label?.name === approvalLabel &&
-      event.created_at >= appliedAt,
-    ))
+    for (const event of events) {
+      if (event.label?.name !== approvalLabel || !['labeled', 'unlabeled'].includes(event.event)) continue
+      const time = Date.parse(event.created_at)
+      if (!Number.isFinite(time)) throw new Error(`GitHub returned an invalid ${approvalLabel} event timestamp. Retry intake.`)
+      if (time >= earliest) transitions.push({ event, time })
+    }
     if (events.length < 100) break
   }
-  const [application] = matching
-  if (!application || !Number.isSafeInteger(application.id) || !Number.isSafeInteger(application.actor?.id)) {
+  if (!transitions.length) {
     throw new Error(`GitHub did not return a usable ${approvalLabel} event. Retry intake or review the issue and reapply the label.`)
   }
-  if (matching.length !== 1 || application.event !== 'labeled' || application.created_at !== appliedAt ||
-      application.actor?.id !== sender.id ||
-      (expectedApplication !== undefined && application.id !== expectedApplication)) {
-    throw new InvalidIntake(`Cannot match this run to the latest ${approvalLabel} application. Review the issue and reapply the label in a new second.`)
+  const [{ event: application, time }] = transitions
+  if (transitions.length !== 1 || application.event !== 'labeled' || time > latest ||
+      (Number.isSafeInteger(application.actor?.id) && application.actor.id !== sender.id) ||
+      (expectedApplication !== undefined && Number.isSafeInteger(application.id) && application.id !== expectedApplication)) {
+    throw new InvalidIntake(`Cannot match this run to the latest ${approvalLabel} application. Review the issue, remove the label, then wait at least three seconds before reapplying it.`)
+  }
+  if (!Number.isSafeInteger(application.id) || !Number.isSafeInteger(application.actor?.id)) {
+    throw new Error(`GitHub did not return a usable ${approvalLabel} actor or event ID. Retry intake.`)
   }
   return application.id
 }
@@ -158,7 +166,7 @@ export async function runIntake(api, event, repository) {
   const { action, label, issue, sender } = event
   if (action !== 'labeled' || label?.name !== approvalLabel || !Number.isSafeInteger(label.id) ||
       !Number.isSafeInteger(issue?.number) || issue.number < 1 ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u.test(issue.updated_at)) {
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u.test(issue.updated_at) || !Number.isFinite(Date.parse(issue.updated_at))) {
     throw new Error(`Expected a ${approvalLabel} issue labeling event.`)
   }
   if (sender?.type !== 'User') throw new Error('A human maintainer must apply the approval label.')
