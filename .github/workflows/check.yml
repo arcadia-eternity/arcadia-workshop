@@ -13,6 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          # The first parent of the PR merge commit is the base for this check.
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -21,11 +23,9 @@ jobs:
         run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)"
       - name: Find changed projects
         id: changed
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
         run: |
-          git fetch --depth=1 origin "$BASE"
-          ids=$(git diff --name-only --diff-filter=AM "$BASE" HEAD -- 'projects/*.json' | sed -nE 's#^projects/([a-z0-9.-]+)\.json$#--project \1#p' | tr '\n' ' ')
+          ids=$(git diff --name-only --diff-filter=AM HEAD^1 HEAD -- 'projects/*.json' | sed -nE 's#^projects/([a-z0-9.-]+)\.json$#--project \1#p' | tr '\n' ' ')
           echo "args=$ids" >> "$GITHUB_OUTPUT"
       - name: Build the index
         run: npx --no-install arcadia-content registry build . --out site

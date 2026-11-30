@@ -1,0 +1,23 @@
+name: Submit a Workshop project
+description: Released packages and environments
+title: '[Workshop] '
+body:
+  - type: textarea
+    id: declaration
+    attributes:
+      label: Declaration
+      description: Paste one v2 project declaration as plain JSON without Markdown fences.
+      placeholder: |
+        {
+          "id": "your-name.your-project",
+          "kind": "package",
+          "name": "@your-scope/your-project",
+          "source": { "type": "git", "url": "https://github.com/your-name/your-project" },
+          "title": "Your project",
+          "summary": "One or two sentences.",
+          "authors": ["your-name"],
+          "license": "MIT",
+          "tags": ["pets"]
+        }
+    validations:
+      required: true
