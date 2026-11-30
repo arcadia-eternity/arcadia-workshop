@@ -27,12 +27,17 @@ function fixture(body = form(project)) {
   const event = { action: 'labeled', label, sender, issue: structuredClone(issue) }
   const refs = new Map([['main', 'base']])
   const commits = new Map([['base', { tree: { sha: 'baseline' } }]])
-  const files = [{ path: 'existing.json', type: 'blob', mode: '100644', sha: 'existing-blob' }]
+  const files = [
+    { path: 'packages', type: 'tree', sha: 'packages' },
+    { path: 'environments', type: 'tree', sha: 'environments' },
+  ]
+  const packages = [{ path: 'existing.json', type: 'blob', mode: '100644', sha: 'existing-blob' }]
+  const environments = []
   const blob = { name: 'existing-package' }
   const calls = []
   const pulls = []
   const timeline = [{ id: 100, event: 'labeled', label, actor: sender, created_at: appliedAt }]
-  const state = { issue, event, refs, commits, files, blob, calls, pulls, timeline, role: 'maintain' }
+  const state = { issue, event, refs, commits, files, packages, environments, blob, calls, pulls, timeline, role: 'maintain' }
 
   async function api(method, path, data) {
     calls.push({ method, path, data })
@@ -61,6 +66,8 @@ function fixture(body = form(project)) {
       return { tree: [{ path: 'projects', type: 'tree', sha: 'projects' }] }
     }
     if (path === '/git/trees/projects') return { tree: files }
+    if (path === '/git/trees/packages') return { tree: packages }
+    if (path === '/git/trees/environments') return { tree: environments }
     if (path === '/git/blobs/existing-blob') return { content: Buffer.from(JSON.stringify(blob)).toString('base64') }
     if (path === '/git/trees') return { sha: createHash('sha1').update(JSON.stringify(data)).digest('hex') }
     if (path === '/git/commits') {
@@ -122,7 +129,7 @@ function fixture(body = form(project)) {
 
 test('reads a legacy declaration-only issue and derives the filename from the v2 declaration', () => {
   const declaration = readDeclaration(`${form(project).replaceAll('\n', '\r\n')}\r\n`)
-  assert.equal(declaration.file, 'projects/your-name.your-project.json')
+  assert.equal(declaration.file, 'projects/packages/your-name.your-project.json')
   assert.deepEqual(JSON.parse(declaration.content), project)
 })
 
@@ -174,7 +181,7 @@ test('commits only the declaration and binds the commit and linked PR to the ful
   const pull = await state.run()
   const trees = state.writes('/git/trees').map(call => call.data)
   const expectedEntry = {
-    path: 'projects/your-name.your-project.json',
+    path: 'projects/packages/your-name.your-project.json',
     mode: '100644',
     type: 'blob',
     content: `${JSON.stringify(project, null, 2)}\n`,
@@ -268,15 +275,41 @@ test('rejects a withdrawn label, a reapplication by the same actor, and ambiguou
 })
 
 test('reserves IDs and package names on the baseline before creating a branch', async () => {
-  const fileCollision = fixture()
-  fileCollision.files.push({ path: 'YOUR-NAME.YOUR-PROJECT.json', type: 'tree' })
-  await assert.rejects(fileCollision.run(), /already exists on the baseline/)
-  assert.equal(fileCollision.writes().length, 0)
+  for (const location of ['files', 'packages', 'environments']) {
+    const fileCollision = fixture()
+    fileCollision[location].push({ path: 'YOUR-NAME.YOUR-PROJECT.JSON', type: 'tree' })
+    await assert.rejects(fileCollision.run(), /already exists on the baseline/)
+    assert.equal(fileCollision.writes().length, 0)
 
-  const nameCollision = fixture()
-  nameCollision.blob.name = project.name
-  await assert.rejects(nameCollision.run(), /already has a declaration/)
-  assert.equal(nameCollision.writes().length, 0)
+    const nameCollision = fixture()
+    const [existing] = nameCollision.packages.splice(0)
+    nameCollision[location].push(existing)
+    nameCollision.blob.name = project.name.toUpperCase()
+    await assert.rejects(nameCollision.run(), /already has a declaration/)
+    assert.equal(nameCollision.writes().length, 0)
+  }
+})
+
+test('opens an environment PR with just the declaration in projects/environments', async () => {
+  const environment = { ...project, kind: 'environment' }
+  const state = fixture(form(environment))
+  assert.equal((await state.run()).state, 'open')
+  for (const { data } of state.writes('/git/trees')) {
+    assert.equal(data.tree.length, 1)
+    assert.equal(data.tree[0].path, 'projects/environments/your-name.your-project.json')
+    assert.deepEqual(JSON.parse(data.tree[0].content), environment)
+  }
+})
+
+test('offers the manual nested-path process for an old flat-path intake branch', async () => {
+  const state = fixture()
+  state.blockPrCreation = true
+  await assert.rejects(state.run(), /Allow GitHub Actions to create and approve pull requests/)
+  state.commits.get('intake').tree.sha = 'legacy-flat-tree'
+  state.blockPrCreation = false
+  await assert.rejects(state.run(), /projects\/packages\/your-name\.your-project\.json.*older flat-path submission.*manual PR/)
+  assert.equal(state.writes('/git/refs').length, 1)
+  assert.equal(state.writes('/pulls').length, 1)
 })
 
 test('rechecks the snapshot before creating a branch', async () => {

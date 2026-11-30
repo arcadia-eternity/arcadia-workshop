@@ -34,4 +34,4 @@ jobs:
       - name: Create or find the pull request for the approved declaration
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/scripts/workshop-issue-intake.mjs
+        run: node scripts/workshop-issue-intake.mjs
