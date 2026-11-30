@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { createMetadataReader, preserveIndexBytes, refreshPreviews } from './workshop-previews.mjs'
+import { createMetadataReader, preserveIndexBytes, refreshPreviews, serializePreviews } from './workshop-previews.mjs'
 
 const npm = { id: 'example.npm', name: '@example/pack', source: { type: 'npm' } }
 const git = { id: 'example.git', name: '@example/environment', source: { type: 'git', url: 'https://github.com/example/environment' } }
@@ -32,6 +32,17 @@ test('uses stable releases over same-version prereleases and ignores each exact 
   assert.equal(previews.projects[npm.id].version, '2.0.0-rc.1')
 })
 
+test('skips npm build metadata aliases before selecting or checking revocations', async () => {
+  const read = async () => ({
+    name: npm.name,
+    versions: { '3.0.0+build': {}, '2.0.0+build': {}, '2.0.0': {}, '2.0.0-rc.1+build': {}, '1.9.0': {} },
+  })
+  const current = await refreshPreviews(index([npm]), undefined, read)
+  assert.deepEqual(current.previews.projects[npm.id], prior(npm, '2.0.0'))
+  const revoked = await refreshPreviews(index([npm], [{ name: npm.name, version: '2.0.0' }]), undefined, read)
+  assert.deepEqual(revoked.previews.projects[npm.id], prior(npm, '1.9.0'))
+})
+
 test('peels annotated GitHub tags to a commit and excludes revoked, non-commit and non-release refs', async () => {
   const api = 'https://api.github.com/repos/example/environment/git/'
   const responses = new Map([
@@ -49,6 +60,35 @@ test('peels annotated GitHub tags to a commit and excludes revoked, non-commit a
   })
   assert.deepEqual(calls, [...responses.keys()])
   assert.deepEqual(previews.projects[git.id], prior(git, '1.10.0', { commit: sha('d') }))
+})
+
+test('skips Git build metadata aliases without peeling them or substituting their commits', async () => {
+  const refs = [
+    ref('v3.0.0+build', 'tag', 'a'), ref('v2.0.0+build', 'commit', 'b'), ref('v2.0.0', 'commit', 'c'),
+    ref('2.0.0-rc.1+build', 'commit', 'd'), ref('1.9.0', 'commit', 'e'),
+  ]
+  const calls = []
+  const read = async url => {
+    calls.push(url)
+    return refs
+  }
+  const current = await refreshPreviews(index([git]), undefined, read)
+  assert.deepEqual(current.previews.projects[git.id], prior(git, '2.0.0', { commit: sha('c') }))
+  const revoked = await refreshPreviews(index([git], [{ name: git.name, version: '2.0.0' }]), undefined, read)
+  assert.deepEqual(revoked.previews.projects[git.id], prior(git, '1.9.0', { commit: sha('e') }))
+  assert.deepEqual(calls, Array(2).fill('https://api.github.com/repos/example/environment/git/matching-refs/tags'))
+})
+
+test('rejects cached build metadata aliases on outages for both npm and Git projects', async () => {
+  const projects = {
+    [npm.id]: prior(npm, '2.0.0+build'),
+    [git.id]: prior(git, '2.0.0+build', { commit: sha('a') }),
+  }
+  const fail = async () => { throw new Error('upstream unavailable') }
+  const revocations = [{ name: npm.name, version: '2.0.0' }]
+  const result = await refreshPreviews(index([npm, git], revocations), { version: 1, projects }, fail, { warn: () => {} })
+  assert.deepEqual(result.previews.projects, {})
+  assert.deepEqual(result.stats, { resolved: 0, reused: 0, failed: 2 })
 })
 
 test('retains only matching unrevoked entries when upstream, parsing or lookup budgets fail', async () => {
@@ -128,4 +168,13 @@ test('keeps exact prior v2 bytes only when the SDK index changed solely in gener
   assert.equal(preserveIndexBytes(revokedBytes, oldBytes), revokedBytes)
   assert.equal(preserveIndexBytes(changedBytes, oldBytes), changedBytes)
   assert.equal(preserveIndexBytes(JSON.stringify(nextIndex), '{}'), JSON.stringify(nextIndex))
+})
+
+test('caps the serialized artifact at 2 MiB of UTF-8 bytes', () => {
+  const limit = 2 * 1024 * 1024
+  const artifact = sourceUrl => ({ version: 1, projects: { [git.id]: { ...prior(git, '2.0.0'), source: { type: 'git', url: sourceUrl } } } })
+  const padding = limit - Buffer.byteLength(JSON.stringify(artifact('')))
+  const atLimit = 'é'.repeat(Math.floor(padding / 2)) + 'a'.repeat(padding % 2)
+  assert.equal(Buffer.byteLength(serializePreviews(artifact(atLimit))), limit)
+  assert.throws(() => serializePreviews(artifact(`${atLimit}a`)), /previews\.json exceeds 2 MiB/)
 })

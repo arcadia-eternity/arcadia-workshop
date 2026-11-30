@@ -82,7 +82,7 @@ The workflows install the npm version of `@arcadia-eternity/content-sdk` pinned 
 
 ### Release preview cache
 
-The optional `previews.json` beside `index.json` is a cache for Workshop list thumbnails. Each entry contains a project ID as its key, the package name, the exact v2 `source`, a release version, and a 40-character commit SHA for GitHub. A client uses its fixed thumbnail path for the identified release. The cache contains no separate image URL and gives no assurance that a release passes checks, is installable, or includes a thumbnail.
+The optional `previews.json` beside `index.json` is a cache for Workshop list thumbnails. Each entry contains a project ID as its key, the package name, the exact v2 `source`, a release version, and a 40-character commit SHA for GitHub. A client uses its fixed thumbnail path for the identified release. The cache contains no separate image URL and gives no assurance that a release passes checks, is installable, or includes a thumbnail. The publisher limits this artifact to 2 MiB (2,097,152 UTF-8 bytes). A larger cache is omitted from the publication.
 
 ```json
 {
@@ -97,7 +97,7 @@ The optional `previews.json` beside `index.json` is a cache for Workshop list th
 }
 ```
 
-The refresh reads anonymous public npm metadata and public GitHub tag refs, including the Git objects needed to peel annotated tags to commits. It orders exact versions by SemVer, including prereleases, and skips wildcard and exact revocations. GitHub tags use `<version>` or `v<version>`. The refresh downloads no archives, package code or images. It limits requests to 60 for npm and 40 for GitHub per run, with five seconds per request, 45 seconds overall, and an 8 MiB limit per metadata response. Request priority rotates hourly.
+The refresh reads anonymous public npm metadata and public GitHub tag refs, including the Git objects needed to peel annotated tags to commits. It orders exact versions by SemVer, including prereleases, and skips wildcard and exact revocations. GitHub tags use `<version>` or `v<version>`. npm versions, GitHub tags and cached versions with `+build` metadata are skipped. The refresh downloads no archives, package code or images. It limits requests to 60 for npm and 40 for GitHub per run, with five seconds per request, 45 seconds overall, and an 8 MiB limit per metadata response. Request priority rotates hourly.
 
 A release can take an hour or longer to appear in the cache because of the polling schedule, upstream failures and CDN caching. On a failed or rate-limited lookup, the refresh may keep a prior entry if its package name and source still agree with the current index and its version remains unrevoked. An absent release, unsupported source, or failed lookup without an eligible prior entry leaves the project without a cache entry. Clients should check the cache name, source and version against the current index and revocations before use, and handle an absent cache, entry or image. Live release lists and installation rules continue to use their existing sources. Preview lookup failures do not stop index and revocation publication.
 

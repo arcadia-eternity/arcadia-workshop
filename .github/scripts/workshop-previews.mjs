@@ -6,7 +6,8 @@ import { rcompare, valid } from 'semver'
 
 const githubRepository = /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9_.-]+)$/
 const commit = /^[a-f0-9]{40}$/
-const exactVersion = value => isExactVersion(value) && valid(value) !== null
+// SemVer strips build metadata. Require the exact release key for lookups and revocations.
+const canonicalVersion = value => isExactVersion(value) && valid(value) === value
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const maxMetadataBytes = 8 * 1024 * 1024
 const maxPreviewBytes = 2 * 1024 * 1024
@@ -126,7 +127,7 @@ export async function refreshPreviews(index, previous, readMetadata, { warn = co
     if (denied?.has('*')) continue
     const repository = project.source.type === 'git' && githubRepository.exec(project.source.url)?.[1]
     if (project.source.type === 'git' && !repository) continue
-    const eligible = version => exactVersion(version) && !denied?.has(version)
+    const eligible = version => canonicalVersion(version) && !denied?.has(version)
     let release
     try {
       release = repository
@@ -159,6 +160,12 @@ export function preserveIndexBytes(current, previous) {
     // A missing or invalid previous artifact cannot replace the authoritative SDK output.
   }
   return current
+}
+
+export function serializePreviews(previews) {
+  const json = JSON.stringify(previews)
+  if (Buffer.byteLength(json) > maxPreviewBytes) throw new Error('previews.json exceeds 2 MiB')
+  return json
 }
 
 async function readPrevious(directory, name) {
@@ -194,8 +201,7 @@ async function main(site, previousSite) {
   // Rotate lookup order so projects beyond a request budget get a turn on later runs.
   const start = Math.floor(Date.now() / 3_600_000)
   const { previews, stats } = await refreshPreviews(index, previous, createMetadataReader(), { start })
-  const bytes = JSON.stringify(previews)
-  if (Buffer.byteLength(bytes) > maxPreviewBytes) throw new Error('previews.json exceeds 2 MiB')
+  const bytes = serializePreviews(previews)
   const temporaryPreviews = join(site, '.previews.json.tmp')
   await writeFile(temporaryPreviews, bytes)
   await rename(temporaryPreviews, join(site, 'previews.json'))
