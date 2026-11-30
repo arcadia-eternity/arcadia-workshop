@@ -2,7 +2,7 @@ name: Check
 
 on:
   pull_request:
-    paths: ['projects/**', 'revocations.json', 'registry.json', 'sdk-version', '.github/**']
+    paths: ['projects/**', 'revocations.json', 'registry.json', 'sdk-version', 'scripts/**', '.github/**']
 
 permissions:
   contents: read
@@ -20,9 +20,9 @@ jobs:
         with:
           node-version: 24
       - name: Install the pinned SDK without lifecycle scripts
-        run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)" semver@7.8.6
-      - name: Test preview cache generation
-        run: node --test .github/scripts/workshop-previews.test.mjs
+        run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)" "@arcadia-eternity/pack-loader@$(cat sdk-version)" semver@7.8.6
+      - name: Test issue intake and preview cache generation
+        run: node --test
       - name: Find changed projects
         id: changed
         shell: bash

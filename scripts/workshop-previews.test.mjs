@@ -158,7 +158,7 @@ test('rotates lookup priority without changing published project order', async (
 })
 
 test('keeps exact prior v2 bytes only when the SDK index changed solely in generatedAt', async () => {
-  const example = JSON.parse(await readFile(new URL('../../projects/official.base.json', import.meta.url), 'utf8'))
+  const example = JSON.parse(await readFile(new URL('../projects/official.base.json', import.meta.url), 'utf8'))
   const priorIndex = { type: 'index', spec: 2, registry: 'official', generatedAt: '2026-11-30T00:00:00.000Z', projects: [example], revocations: [] }
   const nextIndex = { ...priorIndex, generatedAt: '2026-11-30T01:00:00.000Z' }
   const oldBytes = JSON.stringify(priorIndex)
