@@ -3,6 +3,8 @@ name: Publish
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +16,11 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    outputs:
+      mirror_changed: ${{ steps.site.outputs.mirror_changed }}
+      mirror_base: ${{ steps.site.outputs.mirror_base }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,15 +29,45 @@ jobs:
         with:
           node-version: 24
       - name: Install the pinned SDK without lifecycle scripts
-        run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)"
+        run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)" semver@7.8.6
       - name: Build the index
         run: npx --no-install arcadia-content registry build . --out site
+      - name: Read the previous public artifact
+        id: prior
+        continue-on-error: true
+        run: |
+          mkdir "$RUNNER_TEMP/prior-site"
+          if timeout 20s git fetch --depth=1 --no-tags origin refs/heads/site; then
+            echo "mirror_base=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+            for file in index.json previews.json; do
+              if git cat-file -e "FETCH_HEAD:$file"; then
+                git show "FETCH_HEAD:$file" > "$RUNNER_TEMP/prior-site/$file"
+              fi
+            done
+          fi
+      - name: Refresh the optional release preview cache
+        continue-on-error: true
+        run: node .github/scripts/workshop-previews.mjs site "$RUNNER_TEMP/prior-site"
+      - name: Compare the public artifact with the mirror
+        id: site
+        env:
+          MIRROR_BASE: ${{ steps.prior.outputs.mirror_base }}
+        run: |
+          echo "mirror_base=$MIRROR_BASE" >> "$GITHUB_OUTPUT"
+          changed=false
+          for file in index.json previews.json; do
+            prior="$RUNNER_TEMP/prior-site/$file"
+            if [[ ! -e "site/$file" && ! -e "$prior" ]]; then continue; fi
+            if ! cmp -s "site/$file" "$prior"; then changed=true; fi
+          done
+          echo "mirror_changed=$changed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
 
   mirror:
     needs: build
+    if: needs.build.outputs.mirror_changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,14 +79,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          MIRROR_BASE: ${{ needs.build.outputs.mirror_base }}
         run: |
           mkdir site && tar -xf artifact.tar -C site && cd site
           git init -q -b site
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "Publish ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" site
-          curl -fsS "https://purge.jsdelivr.net/gh/${REPO}@site/index.json" > /dev/null || true
+          # If the read failed, find the current SHA before publishing with a lease.
+          if [[ -z "$MIRROR_BASE" ]]; then
+            ref=$(timeout 20s git ls-remote "https://github.com/${REPO}.git" refs/heads/site)
+            MIRROR_BASE=${ref%%$'\t'*}
+          fi
+          git push --force-with-lease="refs/heads/site:$MIRROR_BASE" "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" site
+          for file in index.json previews.json; do
+            curl -fsS --max-time 10 --retry 1 --retry-max-time 20 "https://purge.jsdelivr.net/gh/${REPO}@site/$file" > /dev/null || true
+          done
 
   deploy:
     needs: build
