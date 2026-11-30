@@ -21,3 +21,10 @@ body:
         }
     validations:
       required: true
+  - type: textarea
+    id: reviewer_notes
+    attributes:
+      label: 给审核者的备注
+      description: 支持 Markdown。备注公开显示在此 Issue 中，不会发布到工坊索引。
+    validations:
+      required: false
