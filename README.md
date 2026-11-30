@@ -41,6 +41,8 @@ The index lists reviewed project declarations and revocations. It holds no versi
 
 New releases appear in clients as soon as they are tagged or published. You don't need another pull request.
 
+Package and environment releases own their preview images. Publish an updated release to change its preview. The submission form and project declarations use the v2 schema and accept no image fields.
+
 ### Processing issue submissions
 
 Set up the `workshop:create-pr` label under **Issues → Labels**. The workflow verifies that the person who applied the label has the repository **Maintain** or **Admin** role. Under **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests** if your organization permits it. The workflow uses the repository's `GITHUB_TOKEN` to open the PR. The PR still needs human review.
@@ -76,7 +78,37 @@ Maintainers add entries to `revocations.json` for releases that must no longer b
 
 ## Tooling
 
-The workflows install the npm version of `@arcadia-eternity/content-sdk` pinned in `sdk-version` with dependency lifecycle scripts disabled. They run the installed `arcadia-content` CLI to build and check the v2 index. `Publish` runs on every push to `main` and deploys `index.json` to Pages and the `site` branch.
+The workflows install the npm version of `@arcadia-eternity/content-sdk` pinned in `sdk-version` with dependency lifecycle scripts disabled. They run the installed `arcadia-content` CLI to build and check the v2 index. `Publish` runs on pushes to `main`, hourly and on manual dispatch from the default branch. It deploys the same artifact to GitHub Pages and the `site` branch served by jsDelivr. An unchanged v2 index keeps its exact bytes and timestamp. The mirror skips unchanged artifacts and requests cache purges for both JSON paths after an update. Pages and jsDelivr can continue to serve cached responses during propagation.
+
+### Release preview cache
+
+The optional `previews.json` beside `index.json` is a cache for Workshop list thumbnails. Each entry contains a project ID as its key, the package name, the exact v2 `source`, a release version, and a 40-character commit SHA for GitHub. A client uses its fixed thumbnail path for the identified release. The cache contains no separate image URL and gives no assurance that a release passes checks, is installable, or includes a thumbnail.
+
+```json
+{
+  "version": 1,
+  "projects": {
+    "your-name.your-project": {
+      "name": "@your-scope/your-project",
+      "source": { "type": "npm" },
+      "version": "1.2.3"
+    }
+  }
+}
+```
+
+The refresh reads anonymous public npm metadata and public GitHub tag refs, including the Git objects needed to peel annotated tags to commits. It orders exact versions by SemVer, including prereleases, and skips wildcard and exact revocations. GitHub tags use `<version>` or `v<version>`. The refresh downloads no archives, package code or images. It limits requests to 60 for npm and 40 for GitHub per run, with five seconds per request, 45 seconds overall, and an 8 MiB limit per metadata response. Request priority rotates hourly.
+
+A release can take an hour or longer to appear in the cache because of the polling schedule, upstream failures and CDN caching. On a failed or rate-limited lookup, the refresh may keep a prior entry if its package name and source still agree with the current index and its version remains unrevoked. An absent release, unsupported source, or failed lookup without an eligible prior entry leaves the project without a cache entry. Clients should check the cache name, source and version against the current index and revocations before use, and handle an absent cache, entry or image. Live release lists and installation rules continue to use their existing sources. Preview lookup failures do not stop index and revocation publication.
+
+Build locally without deploying. Pass an optional directory containing the previous public artifact to test cache reuse and index byte stability.
+
+```sh
+npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)" semver@7.8.6
+node --test .github/scripts/workshop-previews.test.mjs
+npx --no-install arcadia-content registry build . --out site
+node .github/scripts/workshop-previews.mjs site
+```
 
 Run the issue intake tests with Node.js 24.
 
@@ -87,4 +119,4 @@ node --test .github/scripts/workshop-issue-intake.test.mjs
 
 ## Third-party registries
 
-Anyone can run a registry with the same layout and workflows. Clients add it by the HTTPS address that serves its `index.json`.
+Anyone can run a registry with the same layout and workflows. Clients add it by the HTTPS address that serves its `index.json`. Serve the optional cache alongside the index when using the preview refresh script. The refresh supports public npm and GitHub projects, while v2 declarations can also list other Git sources.

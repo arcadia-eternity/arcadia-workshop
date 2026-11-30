@@ -20,7 +20,9 @@ jobs:
         with:
           node-version: 24
       - name: Install the pinned SDK without lifecycle scripts
-        run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)"
+        run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)" semver@7.8.6
+      - name: Test preview cache generation
+        run: node --test .github/scripts/workshop-previews.test.mjs
       - name: Find changed projects
         id: changed
         shell: bash
