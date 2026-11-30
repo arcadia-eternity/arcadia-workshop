@@ -18,10 +18,10 @@ const project = {
   tags: ['pets'],
 }
 const form = value => `### Declaration\n\n${JSON.stringify(value)}`
+const withNotes = (declaration, notes) => `${declaration}\n\n### 给审核者的备注\n\n${notes}`
 const httpError = status => Object.assign(new Error(`GitHub returned ${status}`), { status })
 
-function fixture() {
-  const body = form(project)
+function fixture(body = form(project)) {
   const issue = { number: 42, body, labels: [label], state: 'open', updated_at: appliedAt }
   const sender = { id: 123, login: 'maintainer', type: 'User' }
   const event = { action: 'labeled', label, sender, issue: structuredClone(issue) }
@@ -120,10 +120,41 @@ function fixture() {
   })
 }
 
-test('reads the form as JSON and derives the filename from the v2 declaration', () => {
+test('reads a legacy declaration-only issue and derives the filename from the v2 declaration', () => {
   const declaration = readDeclaration(`${form(project).replaceAll('\n', '\r\n')}\r\n`)
   assert.equal(declaration.file, 'projects/your-name.your-project.json')
   assert.deepEqual(JSON.parse(declaration.content), project)
+})
+
+test('accepts an empty notes field and the GitHub no-response placeholder', () => {
+  for (const notes of ['', ' \n', '_No response_']) {
+    assert.deepEqual(readDeclaration(withNotes(form(project), notes)), readDeclaration(form(project)))
+  }
+  assert.deepEqual(readDeclaration(withNotes(form(project), '').trimEnd()), readDeclaration(form(project)))
+})
+
+test('accepts CRLF issue forms and multiline Markdown notes with headings', () => {
+  const notes = 'Please check the release.\n\n### Release details\n\n- [v1.0.0](https://example.com)\n\n```json\n{}\n```'
+  const body = withNotes(form(project), notes).replaceAll('\n', '\r\n')
+  assert.deepEqual(readDeclaration(body), readDeclaration(form(project)))
+})
+
+test('rejects prose outside the notes field and requires the exact notes heading', () => {
+  assert.throws(() => readDeclaration(`Intro\n\n${withNotes(form(project), 'Notes')}`), /submission form/)
+  assert.throws(() => readDeclaration(withNotes(`${form(project)}\n\nTrailing prose`, 'Notes')), /one JSON declaration/)
+  for (const heading of ['### 给审核者的备注 extra', '## 给审核者的备注', '### Reviewer notes']) {
+    assert.throws(() => readDeclaration(`${form(project)}\n\n${heading}\n\nNotes`), /one JSON declaration/)
+  }
+})
+
+test('never uses a second declaration from notes to replace the first', () => {
+  const spoof = form({ ...project, id: 'spoof.project' })
+  const notes = `### 给审核者的备注\n\n${spoof}`
+  assert.deepEqual(readDeclaration(withNotes(form(project), notes)), readDeclaration(form(project)))
+  assert.throws(() => readDeclaration(withNotes('### Declaration\n\n', spoof)), /one JSON declaration/)
+  assert.throws(() => readDeclaration(withNotes('### Declaration\n\n{', spoof)), /one JSON declaration/)
+  assert.throws(() => readDeclaration(withNotes(form({ ...project, id: '../invalid' }), spoof)), /declaration\.id/)
+  assert.throws(() => readDeclaration(`### 给审核者的备注\n\n${spoof}`), /submission form/)
 })
 
 test('rejects malformed form data, invalid schema, traversal, and editorial fields', () => {
@@ -136,24 +167,36 @@ test('rejects malformed form data, invalid schema, traversal, and editorial fiel
   assert.throws(() => readDeclaration(form({ ...project, featured: true })), /Remove official and featured/)
 })
 
-test('creates a PR against the default branch containing one new project file and an issue reference', async () => {
-  const state = fixture()
+test('commits only the declaration and binds the commit and linked PR to the full issue body', async () => {
+  const notes = `Reviewer notes stay in the issue.\n\n${form({ ...project, id: 'spoof.project' })}`
+  const body = withNotes(form(project), notes)
+  const state = fixture(body)
   const pull = await state.run()
-  const tree = state.writes('/git/trees')[0].data
-  assert.equal(tree.base_tree, 'baseline')
-  assert.deepEqual(tree.tree, [{
+  const trees = state.writes('/git/trees').map(call => call.data)
+  const expectedEntry = {
     path: 'projects/your-name.your-project.json',
     mode: '100644',
     type: 'blob',
     content: `${JSON.stringify(project, null, 2)}\n`,
-  }])
-  assert.deepEqual(state.writes('/git/commits')[0].data.parents, ['base'])
+  }
+  assert.ok(trees.length > 0)
+  for (const tree of trees) assert.deepEqual(tree, { base_tree: 'baseline', tree: [expectedEntry] })
+  const digest = createHash('sha256').update(body).digest('hex')
+  const commit = state.writes('/git/commits')[0].data
+  assert.deepEqual(commit.parents, ['base'])
+  assert.equal(commit.message, `Workshop submission #42\n\nIssue body SHA-256: ${digest}`)
   const pr = state.writes('/pulls')[0].data
   assert.equal(pr.base, 'main')
   assert.equal(pr.head, branch)
-  assert.match(pr.body, /^Closes #42\n/)
-  assert.ok(pr.body.includes(createHash('sha256').update(state.event.issue.body).digest('hex')))
+  assert.equal(pr.body, `Closes #42\n\nIssue body SHA-256 at labeling: \`${digest}\``)
   assert.equal(pull, state.pulls[0])
+})
+
+test('rejects edits confined to notes after approval', async () => {
+  const state = fixture(withNotes(form(project), 'Original notes'))
+  state.issue.body = withNotes(form(project), 'Edited notes')
+  await assert.rejects(state.run(), /issue was edited/)
+  assert.equal(state.writes().length, 0)
 })
 
 test('requires a maintainer and rejects edits before the workflow starts', async () => {

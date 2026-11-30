@@ -10,9 +10,13 @@ export function readDeclaration(body) {
   const form = /^### Declaration\r?\n\r?\n/u.exec(body)
   if (!form) throw new Error('Use the Workshop submission form with a Declaration section.')
 
+  const fields = body.slice(form[0].length)
+  // The first exact notes heading ends the JSON field. Everything after it is notes.
+  const notesStart = fields.search(/\r?\n### 给审核者的备注(?=\r?\n|$)/u)
+  const json = notesStart === -1 ? fields : fields.slice(0, notesStart)
   let declaration
   try {
-    declaration = JSON.parse(body.slice(form[0].length))
+    declaration = JSON.parse(json)
   } catch {
     throw new Error('Paste one JSON declaration in Declaration without Markdown fences.')
   }

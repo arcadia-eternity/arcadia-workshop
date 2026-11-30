@@ -35,6 +35,8 @@ The index lists reviewed project declarations and revocations. It holds no versi
 
    `kind` is `package` or `environment`. `name` is the package name. `source` is `{ "type": "git", "url": "<HTTPS repository>" }` or `{ "type": "npm" }`. The file name must equal `id`.
 
+   Use **给审核者的备注** for optional Markdown notes. The notes are public on the issue. Intake copies only the declaration into the pull request's file changes, and the Workshop index is built from that declaration. Older issues with only **Declaration** still work.
+
 4. For an issue submission, a maintainer reviews the declaration and requests a linked pull request. The `Check` workflow verifies your latest releases on the pull request. A maintainer reviews and merges it.
 
 New releases appear in clients as soon as they are tagged or published. You don't need another pull request.
@@ -43,7 +45,7 @@ New releases appear in clients as soon as they are tagged or published. You don'
 
 Set up the `workshop:create-pr` label under **Issues → Labels**. The workflow verifies that the person who applied the label has the repository **Maintain** or **Admin** role. Under **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests** if your organization permits it. The workflow uses the repository's `GITHUB_TOKEN` to open the PR. The PR still needs human review.
 
-1. Apply `workshop:create-pr` to the open issue to request a PR. Intake validates and commits the body from that label event, checking the live issue and label history before creating a branch or PR and after opening a new PR. The commit and PR record the workflow-generated digest of the snapshot.
+1. Apply `workshop:create-pr` to the open issue to request a PR. Intake validates and commits the declaration from that label event, checking the live issue and label history before creating a branch or PR and after opening a new PR. Approval covers the full issue body, including reviewer notes. Edits to either field require a fresh label application. The commit and PR record the workflow-generated digest of the full body.
 2. Review the exact diff in the linked PR before merging. Its `Closes #<number>` line closes the issue when the PR merges into the default branch. Keep the generated PR body intact so intake can verify the link and digest on retry. If GitHub shows **Approve workflows to run** in the PR merge box, a user with write access must select it to start `Check`. [GitHub's `GITHUB_TOKEN` workflow behavior](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
 
 GitHub’s label webhook provides an issue snapshot timestamp and the actor, with no timeline event ID. Intake accepts one application by that actor within one second of the snapshot in either direction, requires that it be the only change to that label from the start of the window onward, and pins the timeline event ID across checks in the run. This correlation depends on GitHub’s timestamp precision and visible issue history. If history is temporarily unavailable, retry. For stale or ambiguous applications, review the current issue, remove the label, wait at least three seconds, then reapply it. The label requests a PR for human review. GitHub’s issue and PR APIs are separate calls, so withdrawing a request after verification also requires closing its PR.
