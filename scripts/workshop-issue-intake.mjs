@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { appendFile, readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { parseProject } from '@arcadia-eternity/pack-loader/workshop'
+import { projectDirectories } from './workshop-registry.mjs'
 
 const approvalLabel = 'workshop:create-pr'
 const intakeRoles = new Set(['maintain', 'admin'])
@@ -27,8 +28,8 @@ export function readDeclaration(body) {
     throw new Error('Remove official and featured from the submitted declaration.')
   }
 
-  const { id, name } = parseProject({ ...declaration, official: false, featured: false }, 'declaration')
-  return { file: `projects/${id}.json`, name, content: `${JSON.stringify(declaration, null, 2)}\n` }
+  const { id, kind, name } = parseProject({ ...declaration, official: false, featured: false }, 'declaration')
+  return { file: `projects/${projectDirectories[kind]}/${id}.json`, name, content: `${JSON.stringify(declaration, null, 2)}\n` }
 }
 
 class GitHubError extends Error {
@@ -118,20 +119,35 @@ async function assertAvailable(api, commit, { file, name }, checkName) {
   const root = await api('GET', `/git/trees/${commit.tree.sha}`)
   const directory = root.tree.find(entry => entry.path === 'projects')
   if (root.truncated || directory?.type !== 'tree') throw new Error('Cannot read the baseline projects directory.')
-  const { tree, truncated } = await api('GET', `/git/trees/${directory.sha}`)
-  if (truncated) throw new Error('The baseline projects directory is too large to verify.')
-  const filename = file.slice('projects/'.length)
-  if (tree.some(entry => entry.path.toLowerCase() === filename)) {
-    throw new Error(`${file} already exists on the baseline. Use the regular PR process for updates.`)
+  const filename = file.split('/').at(-1)
+  const candidates = []
+  async function readTree(sha, prefix) {
+    const { tree, truncated } = await api('GET', `/git/trees/${sha}`)
+    if (truncated) throw new Error(`${prefix}: baseline directory is too large to verify.`)
+    // Flat declarations still reserve their IDs and names on pre-migration baselines.
+    for (const entry of tree) {
+      if (entry.path.toLowerCase() === filename) {
+        throw new Error(`${prefix}/${entry.path} already exists on the baseline. Use the regular PR process for updates.`)
+      }
+      if (/\.json$/i.test(entry.path)) candidates.push(entry)
+    }
+    return tree
+  }
+  const tree = await readTree(directory.sha, 'projects')
+  for (const kindDirectory of Object.values(projectDirectories)) {
+    const entry = tree.find(item => item.path === kindDirectory)
+    if (!entry) continue
+    if (entry.type !== 'tree') throw new Error(`projects/${kindDirectory}: expected a baseline directory.`)
+    await readTree(entry.sha, `projects/${kindDirectory}`)
   }
   if (!checkName) return
-  for (const entry of tree.filter(entry => entry.path.endsWith('.json'))) {
+  for (const entry of candidates) {
     if (entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) {
       throw new Error('A baseline project declaration is not a regular file.')
     }
     const blob = await api('GET', `/git/blobs/${entry.sha}`)
     const declaration = JSON.parse(Buffer.from(blob.content, 'base64').toString('utf8'))
-    if (declaration.name === name) throw new Error(`Package ${name} already has a declaration on the default branch.`)
+    if (declaration.name?.toLowerCase() === name.toLowerCase()) throw new Error(`Package ${name} already has a declaration on the default branch.`)
   }
 }
 
@@ -154,7 +170,7 @@ async function assertIntakeCommit(api, sha, base, message, declaration) {
   await assertAvailable(api, parent, declaration, false)
   const expected = await addDeclarationTree(api, parent, declaration)
   if (commit.tree.sha !== expected.sha) {
-    throw new Error('The existing issue branch or PR has changes beyond the approved declaration.')
+    throw new Error(`The existing issue branch or PR has changes beyond the approved declaration at ${declaration.file}. For an older flat-path submission, open a manual PR with the declaration at ${declaration.file}.`)
   }
 }
 

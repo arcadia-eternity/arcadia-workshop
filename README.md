@@ -4,7 +4,7 @@ The official index of Arcadia Eternity content packages and environments.
 
 ## Browse
 
-- [Project declarations](projects/) for the reviewed listings. Clients look up releases from each project's source.
+- [Packages](projects/packages/) · [Environments](projects/environments/)
 - [Public index](https://arcadia-eternity.github.io/arcadia-workshop/index.json) · [jsDelivr mirror](https://cdn.jsdelivr.net/gh/arcadia-eternity/arcadia-workshop@site/index.json)
 
 ## Submit

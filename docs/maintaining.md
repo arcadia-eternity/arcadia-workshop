@@ -4,25 +4,28 @@
 
 | Path | Role |
 | --- | --- |
-| [`projects/<id>.json`](../projects/) | One authoritative v2 declaration per project. The filename matches the project ID. |
+| [`projects/packages/<id>.json`](../projects/packages/) | Authoritative v2 declarations with `kind: package`. |
+| [`projects/environments/<id>.json`](../projects/environments/) | Authoritative v2 declarations with `kind: environment`. |
 | [`registry.json`](../registry.json) | Registry identity (`official`). |
 | [`revocations.json`](../revocations.json) | Authoritative release revocations. |
 | [`sdk-version`](../sdk-version) | npm version pin for the SDK and declaration parser. |
-| [`scripts/`](../scripts/) | Issue intake, preview refresh and their tests. |
+| [`scripts/`](../scripts/) | Registry staging, issue intake, preview refresh and their tests. |
 | [`.github/`](../.github/) | GitHub discovers workflows and the submission form here. |
 
-The SDK builds `site/index.json` from the registry identity, declarations and revocations. The index carries no release versions or archives. Clients resolve releases from each project's source. The preview refresh generates the optional `site/previews.json`. Edit registry inputs in the default branch through pull requests. CI produces the site artifacts for publication.
+Match each filename to its project ID. Project IDs and package names are unique across both kinds. Edit registry inputs through pull requests. The SDK generates `site/index.json` from the registry identity, declarations and revocations. The index carries no release versions or archives. Clients resolve releases from each project's source. The preview refresh generates the optional `site/previews.json`.
 
 ## Processing issue submissions
 
 Set up `workshop:create-pr` under **Issues → Labels**. Intake checks that the person who applied the label has **Maintain** or **Admin** access. Under **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests** if your organization permits it. Intake opens a PR with the repository's `GITHUB_TOKEN` for human review.
 
-1. Apply `workshop:create-pr` to an open issue after reviewing the entire body, including the notes. Intake validates the declaration from that label event, checks the live issue and label history, and adds exactly one declaration on `workshop/issue-<number>` from the default branch. Edits to either field require fresh approval. The commit and PR record the digest of the full approved issue body.
+1. Apply `workshop:create-pr` to an open issue after reviewing the entire body, including the notes. Intake validates the declaration from that label event, checks the live issue and label history, and adds exactly one declaration in the matching kind directory on `workshop/issue-<number>` from the default branch. Edits to either field require fresh approval. The commit and PR record the digest of the full approved issue body.
 2. Review the exact PR diff before merging. Keep the generated PR body intact so intake can verify the digest and the `Closes #<number>` link on retries. Merging into the default branch closes the issue. If the merge box shows **Approve workflows to run**, someone with write access must select it to start `Check`. [GitHub workflow behavior for `GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
 
 For stale or ambiguous approvals, review the current issue, remove the label, wait at least three seconds, then reapply it. GitHub's label webhook supplies the actor and an issue timestamp. Intake matches one application by that actor within one second in either direction, requires that it be the only change to that label from the start of the window onward, and pins that timeline event ID for rechecks before branch and PR creation and after creating a PR. Close the PR as well if you withdraw an approval after verification.
 
 For an API or history lookup failure, rerun intake to verify and reuse an existing matching PR. When intake confirms a mismatch immediately after creating a PR, it attempts to close it and reports the PR number if closure fails. A closed, unmerged PR blocks intake. If closure was unintended and the diff is still valid, reopen the PR and rerun intake. Use a manual PR for a branch tied to an earlier snapshot or for an ID or package name collision.
+
+For a bot branch or PR created with the old flat path, open a manual replacement from the current default branch. Add the reviewed declaration under its kind directory, include `Closes #<number>` in the replacement PR, and close the obsolete PR if it is still open.
 
 ## Revocations
 
@@ -36,14 +39,16 @@ Use `"version": "*"` to revoke every release of a package.
 
 ## Test and build locally
 
-Run these commands from the repository root with Node.js 24. Both script test suites use fixtures. `registry check` also verifies live releases and accepts `--project <id>` to restrict the check.
+Run these commands from the repository root with Node.js 24. The tests use fixtures. The registry adapter verifies live releases in `check` mode and accepts `--project <id>` to restrict that check.
 
 ```sh
 npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)" "@arcadia-eternity/pack-loader@$(cat sdk-version)" semver@7.8.6
 node --test
-npx --no-install arcadia-content registry build . --out site
-npx --no-install arcadia-content registry check .
+node scripts/workshop-registry.mjs build
+node scripts/workshop-registry.mjs check
 ```
+
+The pinned SDK expects flat `projects/<id>.json` inputs. Use the adapter for local builds and checks with that SDK. It validates the kind directories, copies declarations and the three root registry inputs to a temporary flat registry, calls the SDK, and removes the temporary files. `build` writes the generated `site/` directory. To update a flat-path PR, sync it with the default branch and `git mv` the declaration to `projects/packages/` or `projects/environments/` according to `kind`.
 
 To refresh the local preview cache, run `node scripts/workshop-previews.mjs site`. Pass a directory containing the previous public artifact as the second argument to exercise cache reuse and index byte stability. The refresh queries public npm and GitHub metadata.
 

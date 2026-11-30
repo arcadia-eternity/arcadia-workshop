@@ -21,20 +21,20 @@ jobs:
           node-version: 24
       - name: Install the pinned SDK without lifecycle scripts
         run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)" "@arcadia-eternity/pack-loader@$(cat sdk-version)" semver@7.8.6
-      - name: Test issue intake and preview cache generation
+      - name: Test registry staging, issue intake and preview cache generation
         run: node --test
       - name: Find changed projects
         id: changed
         shell: bash
         run: |
-          ids=$(git diff --name-only --diff-filter=AM HEAD^1 HEAD -- 'projects/*.json' | sed -nE 's#^projects/([a-z0-9.-]+)\.json$#--project \1#p' | tr '\n' ' ')
+          ids=$(git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- projects/ | sed -nE 's#^projects/(packages|environments)/([a-z0-9.-]+)\.json$#--project \2#p' | tr '\n' ' ')
           echo "args=$ids" >> "$GITHUB_OUTPUT"
       - name: Build the index
-        run: npx --no-install arcadia-content registry build . --out site
+        run: node scripts/workshop-registry.mjs build
       - name: Check declarations and their latest releases
         env:
           ARGS: ${{ steps.changed.outputs.args }}
         # Declarations are untrusted input. The check reads them as data and packs releases with scripts disabled.
         run: |
           set -f
-          npx --no-install arcadia-content registry check . $ARGS
+          node scripts/workshop-registry.mjs check $ARGS

@@ -31,7 +31,7 @@ jobs:
       - name: Install the pinned SDK without lifecycle scripts
         run: npm install --no-save --ignore-scripts "@arcadia-eternity/content-sdk@$(cat sdk-version)" "@arcadia-eternity/pack-loader@$(cat sdk-version)" semver@7.8.6
       - name: Build the index
-        run: npx --no-install arcadia-content registry build . --out site
+        run: node scripts/workshop-registry.mjs build
       - name: Read the previous public artifact
         id: prior
         continue-on-error: true

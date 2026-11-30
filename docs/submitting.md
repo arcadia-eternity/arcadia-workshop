@@ -9,7 +9,7 @@
 
    The command uses the Git repository in `package.json` as the source. Add `--npm` for a project distributed through npm.
 
-3. Paste the declaration as plain JSON into **Declaration** in the [Workshop submission form](https://github.com/arcadia-eternity/arcadia-workshop/issues/new?template=workshop-submit.yml), or open a pull request that adds only `projects/<id>.json`.
+3. Paste the declaration as plain JSON into **Declaration** in the [Workshop submission form](https://github.com/arcadia-eternity/arcadia-workshop/issues/new?template=workshop-submit.yml), or open a pull request that adds only `projects/packages/<id>.json` for a package or `projects/environments/<id>.json` for an environment.
 
    ```json
    {
@@ -26,6 +26,8 @@
    ```
 
    `kind` is `package` or `environment`. `name` is the package name. Use `{ "type": "git", "url": "<HTTPS repository>" }` for Git or `{ "type": "npm" }` for npm. Match the filename to `id`.
+
+   If an open manual PR still uses `projects/<id>.json`, update it against the default branch and move the file into the matching kind directory. For an older bot-generated PR, link the issue from a manual replacement PR using the same declaration at its new path.
 
    **给审核者的备注** accepts optional public Markdown notes. Intake copies only the declaration into the pull request's file changes. Older issues with only **Declaration** still work.
 
