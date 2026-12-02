@@ -1,0 +1,18 @@
+{
+  "id": "arcadia-eternity.joseph-community",
+  "kind": "package",
+  "name": "@arcadia-eternity/joseph-community",
+  "source": {
+    "type": "git",
+    "url": "https://github.com/arcadia-eternity/joseph-community-pack"
+  },
+  "title": "精灵王约瑟",
+  "summary": "复刻《约瑟传说》的玩家形态约瑟，包含 17 招技能、王者特性与纹章，以及可直接试玩的镜像队伍。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "tags": [
+    "精灵"
+  ]
+}
