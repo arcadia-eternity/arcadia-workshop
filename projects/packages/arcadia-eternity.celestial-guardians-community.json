@@ -1,0 +1,18 @@
+{
+  "id": "arcadia-eternity.celestial-guardians-community",
+  "kind": "package",
+  "name": "@arcadia-eternity/celestial-guardians-community",
+  "source": {
+    "type": "git",
+    "url": "https://github.com/arcadia-eternity/celestial-guardians-community-pack"
+  },
+  "title": "天宫四宿",
+  "summary": "收录白虎、青龙、玄武和朱雀四条普通进化链，共 12 个形态。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "tags": [
+    "精灵"
+  ]
+}
