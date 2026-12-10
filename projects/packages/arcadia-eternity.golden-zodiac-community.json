@@ -1,0 +1,18 @@
+{
+  "id": "arcadia-eternity.golden-zodiac-community",
+  "kind": "package",
+  "name": "@arcadia-eternity/golden-zodiac-community",
+  "source": {
+    "type": "git",
+    "url": "https://github.com/arcadia-eternity/golden-zodiac-community-pack"
+  },
+  "title": "黄金十二宫",
+  "summary": "收录撒加、童虎、史昂等十二位黄金圣斗士及其技能、特性和纹章。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "tags": [
+    "精灵"
+  ]
+}

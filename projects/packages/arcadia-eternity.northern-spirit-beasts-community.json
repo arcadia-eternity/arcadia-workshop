@@ -1,0 +1,18 @@
+{
+  "id": "arcadia-eternity.northern-spirit-beasts-community",
+  "kind": "package",
+  "name": "@arcadia-eternity/northern-spirit-beasts-community",
+  "source": {
+    "type": "git",
+    "url": "https://github.com/arcadia-eternity/northern-spirit-beasts-community-pack"
+  },
+  "title": "北半球灵兽",
+  "summary": "收录目灵兽、脉灵兽、幻灵兽、沁灵兽、爪灵兽、月灵兽和翼灵兽。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "tags": [
+    "精灵"
+  ]
+}
