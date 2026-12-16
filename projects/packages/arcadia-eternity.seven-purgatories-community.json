@@ -3,8 +3,7 @@
   "kind": "package",
   "name": "@arcadia-eternity/seven-purgatories-community",
   "source": {
-    "type": "git",
-    "url": "https://github.com/arcadia-eternity/seven-purgatories-community-pack"
+    "type": "npm"
   },
   "title": "七宗炼狱",
   "summary": "收录莫利亚、汉尼拔等七条精灵进化链，共 21 个普通形态。",

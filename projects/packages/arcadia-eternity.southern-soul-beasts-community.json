@@ -3,8 +3,7 @@
   "kind": "package",
   "name": "@arcadia-eternity/southern-soul-beasts-community",
   "source": {
-    "type": "git",
-    "url": "https://github.com/arcadia-eternity/southern-soul-beasts-community-pack"
+    "type": "npm"
   },
   "title": "南半球魂兽",
   "summary": "收录瞳魂兽、蚀魂兽和原魂兽，以及各自的技能、特性和纹章。",
