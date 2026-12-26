@@ -1,0 +1,18 @@
+{
+  "id": "arcadia-eternity.star-shadow-community",
+  "kind": "package",
+  "name": "@arcadia-eternity/star-shadow-community",
+  "source": {
+    "type": "npm"
+  },
+  "homepage": "https://www.npmjs.com/package/@arcadia-eternity/star-shadow-community",
+  "title": "星海陨影",
+  "summary": "收录观星者、六位星影和六位圣徒，共 13 只精灵。需要内置 7.8.0 或更高版本加载器的客户端。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "tags": [
+    "精灵"
+  ]
+}

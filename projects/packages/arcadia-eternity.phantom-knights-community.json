@@ -1,0 +1,18 @@
+{
+  "id": "arcadia-eternity.phantom-knights-community",
+  "kind": "package",
+  "name": "@arcadia-eternity/phantom-knights-community",
+  "source": {
+    "type": "npm"
+  },
+  "homepage": "https://www.npmjs.com/package/@arcadia-eternity/phantom-knights-community",
+  "title": "幻灵骑士团",
+  "summary": "收录飓风、骤雨和雷电三条进化链，共 9 个形态。每条进化链在 20 级和 40 级进化。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "tags": [
+    "精灵"
+  ]
+}

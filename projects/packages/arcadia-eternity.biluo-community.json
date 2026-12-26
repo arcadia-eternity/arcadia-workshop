@@ -1,0 +1,18 @@
+{
+  "id": "arcadia-eternity.biluo-community",
+  "kind": "package",
+  "name": "@arcadia-eternity/biluo-community",
+  "source": {
+    "type": "npm"
+  },
+  "homepage": "https://www.npmjs.com/package/@arcadia-eternity/biluo-community",
+  "title": "碧珞",
+  "summary": "携带北冥纹章出战，积满 8 层通天后，水系的碧珞·逍遥会变为飞行系的碧珞·天道。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "tags": [
+    "精灵"
+  ]
+}
