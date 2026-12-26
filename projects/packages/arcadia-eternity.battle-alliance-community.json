@@ -1,0 +1,18 @@
+{
+  "id": "arcadia-eternity.battle-alliance-community",
+  "kind": "package",
+  "name": "@arcadia-eternity/battle-alliance-community",
+  "source": {
+    "type": "npm"
+  },
+  "homepage": "https://www.npmjs.com/package/@arcadia-eternity/battle-alliance-community",
+  "title": "战神联盟",
+  "summary": "收录盖亚、卡修斯、布莱克和缪斯，各附一套推荐配招。可与基础包的雷伊组队。",
+  "authors": [
+    "arcadia-eternity"
+  ],
+  "license": "MIT",
+  "tags": [
+    "精灵"
+  ]
+}
