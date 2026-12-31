@@ -3,10 +3,9 @@
   "kind": "package",
   "name": "@arcadia-eternity/shadow-phantom-community",
   "source": {
-    "type": "git",
-    "url": "https://github.com/arcadia-eternity/shadow-phantom-community-pack"
+    "type": "npm"
   },
-  "homepage": "https://github.com/arcadia-eternity/shadow-phantom-community-pack",
+  "homepage": "https://www.npmjs.com/package/@arcadia-eternity/shadow-phantom-community",
   "title": "影灵的幻视",
   "summary": "受击积攒影钩，用暗影追踪限制换宠，或消耗影钩发动深谙七星。收录 17 招技能和两套推荐配招。",
   "authors": [
